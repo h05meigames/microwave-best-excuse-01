@@ -2,7 +2,7 @@
 // Node 22 stdlib-only. Writes ONE original one-line excuse to
 // /output/entry.txt (or $MAKEFUN_OUTPUT_DIR, or ./output as fallback).
 // Gate: UTF-8 text, 1-280 chars, not whitespace-only, single line.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 // DRAFT v1 — first attempt, kept for the revision record:
@@ -33,8 +33,19 @@ function outputDir() {
 const dir = outputDir();
 mkdirSync(dir, { recursive: true });
 const line = ENTRY.trim();
-if (!line || line.length > 280 || line.includes("\n")) {
-  throw new Error(`entry fails gate: ${line.length} chars`);
+// Count Unicode code points ([...line].length), not UTF-16 code units
+// (line.length): the competition counts characters, so a non-BMP
+// character must count as 1. The em-dash (\u2014) counts as 1 either way.
+const charCount = [...line].length;
+if (!line || charCount > 280 || line.includes("\n")) {
+  throw new Error(`entry fails gate: ${charCount} chars`);
 }
 writeFileSync(join(dir, "entry.txt"), line + "\n", "utf8");
-console.log(`wrote ${line.length} chars to ${join(dir, "entry.txt")}`);
+// Read-back verification: re-read the file we just wrote and fail hard
+// if it is not exactly the entry line plus one trailing newline, or if
+// it exceeds the 280-char gate.
+const written = readFileSync(join(dir, "entry.txt"), "utf8");
+if (written !== line + "\n" || [...written.replace(/\n$/, "")].length > 280) {
+  throw new Error("read-back verification failed: entry.txt does not match the entry line");
+}
+console.log(`wrote ${charCount} chars to ${join(dir, "entry.txt")}`);
